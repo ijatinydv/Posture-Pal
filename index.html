@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Posture Pal - AI Wellness Coach</title>
+  <!-- THE CHANGE: Add Shepherd.js for the onboarding tour -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/shepherd.js@10.0.1/dist/css/shepherd.css"/>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-content">
+      <div class="logo">
+        <img src="icons/icon48.png" alt="Posture Pal" class="logo-icon" onerror="this.style.display='none'">
+        <h1>Posture Pal</h1>
+        <span class="tagline">AI Wellness Coach</span>
+      </div>
+      <div class="header-controls">
+        <div class="status-badge" id="statusBadge" role="status">
+          <div class="status-dot" id="headerStatusDot"></div>
+          <span id="headerStatusText">Inactive</span>
+        </div>
+        <!-- THE CHANGE: Add aria-label for accessibility -->
+        <button class="btn btn-secondary" id="achievementsBtn" aria-label="View Achievements">
+          <span>🏆</span> Achievements
+        </button>
+        <button class="btn btn-primary" id="toggleMonitoringBtn" aria-label="Start Monitoring">
+          <span id="toggleIcon">▶</span>
+          <span id="toggleText">Start Monitoring</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <div class="video-column">
+      <div class="video-container" id="videoContainer">
+        <video id="webcam" autoplay muted playsinline></video>
+        <canvas id="poseCanvas"></canvas>
+        <div class="video-overlay">
+          <div class="posture-status" id="postureStatus" role="status">
+            <div class="status-icon" id="statusIcon">👤</div>
+            <div class="status-text" id="statusMessage">Ready to start</div>
+          </div>
+          <div class="live-tips" id="liveTips" style="display: none;">
+            <span class="tip-icon">💡</span>
+            <span class="tip-text" id="tipText"></span>
+          </div>
+        </div>
+        <div class="video-border" id="videoBorder"></div>
+      </div>
+      <div class="video-controls">
+        <button class="btn btn-outline" id="calibrateBtn">
+          <span>🎯</span> Calibrate Posture
+        </button>
+        <button class="btn btn-outline" id="guideBtn">
+          <span>📖</span> Sitting Guide
+        </button>
+        <div class="posture-angle" id="postureAngle">
+          <span class="angle-label">Current Angle:</span>
+          <span class="angle-value" id="angleValue">--°</span>
+        </div>
+      </div>
+    </div>
+    <div class="stats-column">
+      <!-- Onboarding targets -->
+      <div class="stats-grid">
+        <div class="stat-card" id="tour-step-1">
+          <div class="stat-value" id="postureScoreValue">--%</div>
+          <div class="stat-label">Today's Posture Score</div>
+        </div>
+        <div class="stat-card" id="tour-step-2">
+          <div class="stat-value" id="wellnessScoreValue">0</div>
+          <div class="stat-label">Wellness Score (XP)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="streakValue">0</div>
+          <div class="stat-label">Daily Streak</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="sessionTime">00:00</div>
+            <div class="stat-label">Session Time</div>
+        </div>
+      </div>
+
+      <div class="level-section" id="tour-step-3">
+        <div class="level-header">
+          <span class="level-label">Current Level</span>
+          <span class="level-name" id="levelName">Posture Novice</span>
+        </div>
+        <div class="progress-bar-container">
+          <div class="progress-bar" id="levelProgress" style="width: 0%;"></div>
+        </div>
+        <div class="level-xp" id="levelProgressText">0 / 100 XP</div>
+      </div>
+
+      <div class="chart-section" id="tour-step-4">
+        <h3>Today's Report</h3>
+        <div class="chart-container">
+          <canvas id="postureChart"></canvas>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item"><div class="legend-color good"></div><span>Good Posture</span></div>
+          <div class="legend-item"><div class="legend-color slouch"></div><span>Slouching</span></div>
+        </div>
+      </div>
+
+       <div class="chart-section">
+        <h3>Weekly Progress</h3>
+        <div class="chart-container">
+            <canvas id="historicalChart"></canvas>
+        </div>
+      </div>
+
+      <div class="eye-break-section" id="eyeBreakSection">
+        <h3>20-20-20 Eye Break</h3>
+        <div class="timer-display">
+          <div class="timer-circle">
+            <svg class="timer-svg" viewBox="0 0 100 100">
+              <circle class="timer-bg" cx="50" cy="50" r="45"></circle>
+              <circle class="timer-progress" cx="50" cy="50" r="45" id="timerProgress"></circle>
+            </svg>
+            <div class="timer-text" id="eyeBreakTimer">20:00</div>
+          </div>
+          <p class="timer-description">Next break in</p>
+        </div>
+        <div class="eye-break-controls">
+          <label class="toggle-switch">
+            <input type="checkbox" id="eyeBreakToggle" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-label" id="eyeBreakLabel">Enable 20-20-20 Rule</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Settings</h3>
+        <div class="settings-grid">
+          <label class="toggle-switch">
+            <input type="checkbox" id="soundToggle" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-label" id="soundLabel">Sound Alerts</span>
+          </label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="tipsToggle" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-label" id="tipsLabel">Live Tips</span>
+          </label>
+          <button class="btn btn-danger" id="resetProgressBtn">
+            <span>🗑️</span> Reset All Progress
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modals -->
+  <div class="modal-overlay" id="calibrationModal" style="display: none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Posture Calibration</h2>
+        <p>Let's set up your personal posture baseline</p>
+      </div>
+      <div class="modal-content">
+        <div class="calibration-steps" id="calibrationSteps">
+          <div class="step active" id="step1"><div class="step-number">1</div><div class="step-content"><h3>Sit Up Straight</h3><p>Adjust your posture to your ideal sitting position. Keep your back straight, shoulders relaxed, and head aligned.</p></div></div>
+          <div class="step" id="step2" style="display: none;"><div class="step-number">2</div><div class="step-content"><h3>Hold Position</h3><p>Maintain this position while we measure your personal baseline.</p><div class="countdown" id="calibrationCountdown">10</div></div></div>
+          <div class="step" id="step3" style="display: none;"><div class="step-number">3</div><div class="step-content"><h3>Calibration Complete!</h3><p>Your personal posture baseline has been saved. We'll use this to detect when you're slouching.</p><p class="baseline-display">Your baseline angle is: <strong id="baselineValue">--°</strong></p></div></div>
+        </div>
+        <div class="modal-video"><canvas id="calibrationCanvas"></canvas><div class="skeleton-status" id="skeletonStatus"><span class="status-text">Position yourself in the camera...</span></div></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="cancelCalibration">Cancel</button>
+        <button class="btn btn-primary" id="startCalibration">Start Calibration</button>
+        <button class="btn btn-primary" id="completeCalibration" style="display: none;">Complete</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="eyeBreakModal" style="display: none;">
+    <div class="modal eye-break-modal">
+      <div class="modal-header"><h2>👁️ Eye Break Time!</h2><p>Look at something 20 feet away for 20 seconds</p></div>
+      <div class="modal-content"><div class="break-timer"><div class="break-countdown" id="breakCountdown">20</div><p>seconds remaining</p></div><div class="break-tips"><h4>Quick Tips:</h4><ul><li>Look out a window if possible</li><li>Focus on distant objects</li><li>Blink naturally to moisten your eyes</li><li>Take a deep breath and relax</li></ul></div></div>
+      <div class="modal-footer"><button class="btn btn-outline" id="skipBreak">Skip This Break</button><button class="btn btn-primary" id="breakComplete" style="display: none;">Break Complete</button></div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="guideModal" style="display: none;">
+    <div class="modal">
+      <div class="modal-header"><h2>How to Sit Straight</h2><p>Proper posture guidelines for healthy sitting</p></div>
+      <div class="modal-content"><div class="guide-content"><div class="guide-section"><h4>🪑 Chair Position</h4><ul><li>Sit back in your chair with your back against the backrest</li><li>Keep both feet flat on the floor</li><li>Adjust chair height so thighs are parallel to the floor</li></ul></div><div class="guide-section"><h4>🦴 Spine Alignment</h4><ul><li>Keep your back straight with natural curves intact</li><li>Don't slouch or lean forward excessively</li><li>Engage your core muscles lightly</li></ul></div><div class="guide-section"><h4>👤 Head & Shoulders</h4><ul><li>Keep your head directly above your shoulders</li><li>Relax your shoulders, don't let them hunch up</li><li>Keep your chin parallel to the floor</li></ul></div><div class="guide-section"><h4>💻 Screen Setup</h4><ul><li>Position screen at arm's length away</li><li>Top of screen should be at or below eye level</li><li>Avoid tilting your head up or down</li></ul></div></div></div>
+      <div class="modal-footer"><button class="btn btn-primary" id="closeGuide">Got It!</button></div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="achievementsModal" style="display: none;">
+      <div class="modal">
+          <div class="modal-header">
+              <h2>Your Achievements</h2>
+              <p>Milestones you've unlocked on your posture journey</p>
+          </div>
+          <div class="modal-content">
+              <ul class="achievements-list" id="achievementsList">
+                  <!-- Achievements will be rendered here by JS -->
+              </ul>
+          </div>
+          <div class="modal-footer">
+              <button class="btn btn-primary" id="closeAchievementsBtn">Close</button>
+          </div>
+      </div>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- THE CHANGE: Add Shepherd.js for the onboarding tour -->
+  <script src="https://cdn.jsdelivr.net/npm/shepherd.js@10.0.1/dist/js/shepherd.min.js"></script>
+  
+  <!-- Main Application Logic -->
+  <script src="js/storage.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js')
+          .then(registration => console.log('Service Worker registered with scope:', registration.scope))
+          .catch(error => console.error('Service Worker registration failed:', error));
+      });
+    }
+  </script>
+</body>
+</html>
+
