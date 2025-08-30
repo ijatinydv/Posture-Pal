@@ -8,7 +8,9 @@ document.addEventListener('DOMContentLoaded', () => {
             this.personalBaseline = null;
             this.personalShoulderOffset = null;
             this.currentAngle = null;
-            this.smoothedAngle = null; // THE FIX: Add a property for the smoothed angle
+            this.smoothedAngle = null;
+            this.currentOffset = null;
+            this.smoothedOffset = null;
             this.isSlouchingDetected = false;
             this.lastSlouchAlert = 0;
             this.latestPose = null;
@@ -24,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.goodPostureCounter = 0;
             this.slouchCounter = 0;
             this.slouchStartTime = null;
+            this.longSlouchTriggered = false; // Prevents multiple stretch notifications
             this.wellnessScore = 0;
             this.currentLevel = 1;
             this.levels = [
@@ -33,9 +36,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 { level: 4, name: "Sit Straight Sentinel", threshold: 500 },
                 { level: 5, name: "Alignment Ace", threshold: 1000 },
             ];
+             this.stretches = [
+                {
+                    title: "Neck Rolls",
+                    instructions: "Slowly tilt your head from side to side, holding for 5 seconds on each side.",
+                    gif: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdWU5eTYzd3N5ZDI3b3RndXcwYmcyYjB4enY0b3E4ZzN2bWw2ZWhpZCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/3oKIPavRPgJb2ySAy4/giphy.gif"
+                },
+                {
+                    title: "Shoulder Shrugs",
+                    instructions: "Raise your shoulders up to your ears, hold for 3 seconds, and then relax them down. Repeat 5 times.",
+                    gif: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2YzbXo3eDF4cGQyYjFrYjRmM3E5ZGt2ZWVneWdicGlrcHhsc3hhbyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/3o6wNq9R3sA1j8d3s4/giphy.gif"
+                },
+                 {
+                    title: "Torso Twists",
+                    instructions: "While seated, gently twist your upper body to the left, hold for 10 seconds, then repeat on the right.",
+                    gif: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExemRjNXZsYTVoN3Fpd2FwNmp6dWIxZGh0Z2ZpZmhjcG91cGFjd2hmdCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/l41lI4bBC4s22HeJa/giphy.gif"
+                }
+            ];
             this.achievements = [
                 { id: 'perfectHour', title: 'Posture Perfect', desc: 'Hold good posture for 1 hour cumulatively.', unlocked: false, icon: '🏆' },
-                { id: 'streakKeeper', title: 'Streak Keeper', desc: 'Use the app for 3 consecutive days.', unlocked: false, icon: '🔥' },
+                { id: 'streakKeeper', title: 'Streak Keeper', desc: 'Use the app for 3 consecutive days.', unlocked: false, icon: '🗓️' },
                 { id: 'straightArrow', title: 'The Straight Arrow', desc: 'Finish a session with a 95%+ posture score.', unlocked: false, icon: '🎯' }
             ];
 
@@ -157,22 +177,25 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (poses && poses.length > 0) {
                         this.latestPose = poses[0];
                         
-                        // THE FIX: Apply smoothing to the angle
                         const rawAngle = this.ai.calculatePostureAngle(this.latestPose);
+                        const rawOffset = this.ai.calculateShoulderHipOffset(this.latestPose);
+
                         if (rawAngle !== null) {
-                            if (this.smoothedAngle === null) {
-                                this.smoothedAngle = rawAngle;
-                            } else {
-                                this.smoothedAngle = this.smoothedAngle * 0.9 + rawAngle * 0.1;
-                            }
+                            if (this.smoothedAngle === null) this.smoothedAngle = rawAngle;
+                            else this.smoothedAngle = this.smoothedAngle * 0.9 + rawAngle * 0.1;
                             this.currentAngle = this.smoothedAngle;
                             this.ui.updateAngle(this.smoothedAngle);
+                        }
+                         if (rawOffset !== null) {
+                            if (this.smoothedOffset === null) this.smoothedOffset = rawOffset;
+                            else this.smoothedOffset = this.smoothedOffset * 0.9 + rawOffset * 0.1;
+                            this.currentOffset = this.smoothedOffset;
                         }
                         
                         this.ui.drawSkeleton('poseCanvas', this.latestPose, this.ui.elements.webcam);
                         
                         if (this.isMonitoring) {
-                            this.evaluatePosture(this.latestPose);
+                            this.evaluatePosture();
                         }
 
                     } else {
@@ -193,11 +216,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.stopMonitoring();
             } else {
                 const permission = await Notification.requestPermission();
-                if (permission === 'granted') {
-                    this.startMonitoring();
-                } else {
-                    this.ui.showError("Notification permission is needed for alerts.");
+                if (permission !== 'granted') {
+                     alert('Notification permission is required for slouch alerts. Please enable it in your browser settings.');
                 }
+                this.startMonitoring();
             }
         }
 
@@ -224,26 +246,41 @@ document.addEventListener('DOMContentLoaded', () => {
             this.saveSessionData();
         }
 
-        evaluatePosture(currentPose) {
-            if (!this.personalBaseline || !this.personalShoulderOffset) return;
+        evaluatePosture() {
+            // Only require the angle and baseline to proceed.
+    if (this.currentAngle === null || !this.personalBaseline) return;
 
-            const angle = this.ai.calculatePostureAngle(currentPose);
-            const offset = this.ai.calculateShoulderHipOffset(currentPose);
+    const angle = this.currentAngle;
+    const angleSlouchThreshold = 8;
+    
+    // Start by assuming slouching is false.
+    let isSlouching = false;
 
-            if (angle === null || offset === null) return;
+    // Check for slouching based on the angle.
+    if (angle < this.personalBaseline - angleSlouchThreshold) {
+        isSlouching = true;
+    }
 
-            const angleSlouchThreshold = 8;
-            const offsetSlouchThreshold = 25;
-
-            let isAngleSlouched = angle < this.personalBaseline - angleSlouchThreshold;
-            let isOffsetSlouched = offset > this.personalShoulderOffset + offsetSlouchThreshold;
-
+    // --- Optional: Check the offset only if all offset values are available ---
+    if (this.currentOffset !== null && this.personalShoulderOffset !== null) {
+        const offset = this.currentOffset;
+        const offsetSlouchThreshold = 25;
+        if (offset > this.personalShoulderOffset + offsetSlouchThreshold) {
+            isSlouching = true;
+        }
+    }
+            
             const now = Date.now();
             const timeDelta = this.isPageVisible ? (now - (this.sessionData.lastUpdateTime || now)) : 0;
             
-            if (isAngleSlouched || isOffsetSlouched) {
+            if (isSlouching) {
                 this.slouchCounter += timeDelta;
                 this.slouchStartTime = this.slouchStartTime || now;
+
+                if (now - this.slouchStartTime >= 1000) { // Debounce for 1 second before showing UI change
+                    this.ui.updatePostureStatus('slouching', 'Slouching detected');
+                    this.ui.showLiveTips();
+                }
 
                 if (this.slouchCounter >= 30000) {
                     this.wellnessScore = Math.max(0, this.wellnessScore - 5);
@@ -256,14 +293,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         this.triggerSlouchAlert();
                     }
                 }
+
+                if (now - this.slouchStartTime >= 60000 && !this.longSlouchTriggered) {
+                     this.longSlouchTriggered = true;
+                     this.triggerStretchNotification();
+                }
+
                 this.sessionData.slouchTime += timeDelta;
-                this.ui.updatePostureStatus('slouching', 'Slouching detected');
-                this.ui.showLiveTips();
 
             } else {
                 this.goodPostureCounter += timeDelta;
                 this.slouchCounter = 0;
                 this.slouchStartTime = null;
+                this.longSlouchTriggered = false;
+
                 if (this.isSlouchingDetected) {
                     this.isSlouchingDetected = false;
                 }
@@ -319,11 +362,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (Notification.permission === 'granted') {
                 new Notification('Posture Pal Alert!', {
                     body: 'Slouching detected. Please sit up straight.',
-                    icon: 'icons/icon96.png'
+                    icon: 'icons/icon192.png'
                 });
             }
             
             if (this.ui.elements.soundToggle.checked) this.ui.playSoundAlert();
+        }
+
+        triggerStretchNotification() {
+            const randomStretch = this.stretches[Math.floor(Math.random() * this.stretches.length)];
+            if (Notification.permission === 'granted') {
+                new Notification('Time for a Micro-Break!', {
+                    body: `You've been slouching for a minute. Try this: ${randomStretch.instructions}`,
+                    icon: 'icons/icon192.png'
+                });
+            }
         }
 
         startEyeBreakCountdown() { 
@@ -347,23 +400,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         startCalibration() {
-            this.ui.speak("Starting calibration. Hold still.");
             this.ui.setCalibrationStep(2);
-            let countdown = 5; // Shorter countdown
+            let countdown = 5;
             this.ui.updateCalibrationCountdown(countdown);
-            this.calibrationTimer = setInterval(() => {
-                countdown--;
-                this.ui.updateCalibrationCountdown(countdown);
-                if(countdown > 0) this.ui.speak(countdown.toString());
-                if (countdown <= 0) {
-                    clearInterval(this.calibrationTimer);
-                    this.measureBaseline();
-                }
-            }, 1000);
+            this.ui.speak(`Starting calibration in ${countdown}`, () => {
+                 this.calibrationTimer = setInterval(() => {
+                    countdown--;
+                    this.ui.updateCalibrationCountdown(countdown);
+                    if(countdown > 0) this.ui.speak(countdown.toString());
+                    if (countdown <= 0) {
+                        clearInterval(this.calibrationTimer);
+                        this.measureBaseline();
+                    }
+                }, 1000);
+            });
         }
 
         startCalibrationDetection() {
-            this.ui.speak("Great! Hold this position and press Start Calibration.");
             const goodPostureThreshold = 130;
             
             if(this.calibrationDetectionLoop) clearInterval(this.calibrationDetectionLoop);
@@ -441,6 +494,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 if(history.length > 7) history.shift();
                 this.storage.set('dailyHistory', history);
+                this.renderHistoricalChart(); // Re-render chart with new data
             }
         }
 
@@ -457,13 +511,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         resetProgress() {
-            this.storage.clearAll();
+            localStorage.clear();
             window.location.reload();
         }
 
         startOnboardingTour() {
             const hasToured = this.storage.get('hasCompletedTour');
-            if (hasToured) return;
+            if (hasToured || typeof Shepherd === 'undefined') return;
 
             const tour = new Shepherd.Tour({
                 useModalOverlay: true,

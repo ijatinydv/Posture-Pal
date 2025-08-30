@@ -91,13 +91,20 @@ class UI {
         // Modals
         if (elements.startCalibrationBtn) elements.startCalibrationBtn.addEventListener('click', () => app.startCalibration());
         if (elements.cancelCalibrationBtn) elements.cancelCalibrationBtn.addEventListener('click', () => app.cancelCalibration());
-        if (elements.completeCalibrationBtn) elements.completeCalibrationBtn.addEventListener('click', () => app.completeCalibration());
+        
+        // THE DEFINITIVE FIX: Add the event object and stop propagation
+        if (elements.completeCalibrationBtn) elements.completeCalibrationBtn.addEventListener('click', (event) => {
+            event.stopPropagation(); // This prevents the "ghost click"
+            app.completeCalibration();
+        });
+
         if (elements.skipBreakBtn) elements.skipBreakBtn.addEventListener('click', () => {
             this.closeModal('eyeBreakModal');
             if (this.currentBreakInterval) clearInterval(this.currentBreakInterval);
         });
         if (elements.breakCompleteBtn) elements.breakCompleteBtn.addEventListener('click', () => this.closeModal('eyeBreakModal'));
         if (elements.closeGuideBtn) elements.closeGuideBtn.addEventListener('click', () => this.closeModal('guideModal'));
+        if (elements.closeStretchBtn) elements.closeStretchBtn.addEventListener('click', () => this.closeModal('stretchModal'));
     }
 
     async initializeWebcam() {

@@ -32,20 +32,28 @@ class AI {
         if (!pose || !pose.keypoints) return null;
 
         const { keypoints } = pose;
-        const minConfidence = 0.4;
+        // THE DEFINITIVE FIX: Lower the confidence threshold to be more forgiving.
+        const minConfidence = 0.15; // Was 0.4
 
-        let ear = keypoints.find(kp => kp.name === 'left_ear');
-        let shoulder = keypoints.find(kp => kp.name === 'left_shoulder');
-        let hip = keypoints.find(kp => kp.name === 'left_hip');
+        // MoveNet Keypoint Indices:
+        // 3: left_ear, 4: right_ear
+        // 5: left_shoulder, 6: right_shoulder
+        // 11: left_hip, 12: right_hip
 
-        if (!ear || !shoulder || !hip || ear.score < minConfidence || shoulder.score < minConfidence || hip.score < minConfidence) {
-            ear = keypoints.find(kp => kp.name === 'right_ear');
-            shoulder = keypoints.find(kp => kp.name === 'right_shoulder');
-            hip = keypoints.find(kp => kp.name === 'right_hip');
+        let ear = keypoints[3]; // left_ear
+        let shoulder = keypoints[5]; // left_shoulder
+        let hip = keypoints[11]; // left_hip
+
+        // Fallback to the right side if the left side is not visible or confident.
+        if (ear.score < minConfidence || shoulder.score < minConfidence || hip.score < minConfidence) {
+            ear = keypoints[4]; // right_ear
+            shoulder = keypoints[6]; // right_shoulder
+            hip = keypoints[12]; // right_hip
         }
 
-        if (!ear || !shoulder || !hip || ear.score < minConfidence || shoulder.score < minConfidence || hip.score < minConfidence) {
-            return null; 
+        // If neither side is confident, we can't calculate the angle.
+        if (ear.score < minConfidence || shoulder.score < minConfidence || hip.score < minConfidence) {
+            return null;
         }
 
         const shoulderToEar = { x: ear.x - shoulder.x, y: ear.y - shoulder.y };
@@ -61,26 +69,28 @@ class AI {
         return (angleRad * 180) / Math.PI;
     }
 
-    // THE CHANGE: New function to detect forward lean
     calculateShoulderHipOffset(pose) {
         if (!pose || !pose.keypoints) return null;
 
         const { keypoints } = pose;
-        const minConfidence = 0.4;
+        // THE DEFINITIVE FIX: Lower the confidence threshold here as well.
+        const minConfidence = 0.15; // Was 0.4
 
-        let shoulder = keypoints.find(kp => kp.name === 'left_shoulder');
-        let hip = keypoints.find(kp => kp.name === 'left_hip');
+        let shoulder = keypoints[5]; // left_shoulder
+        let hip = keypoints[11]; // left_hip
 
+        // Fallback to the right side.
         if (!shoulder || !hip || shoulder.score < minConfidence || hip.score < minConfidence) {
-            shoulder = keypoints.find(kp => kp.name === 'right_shoulder');
-            hip = keypoints.find(kp => kp.name === 'right_hip');
+            shoulder = keypoints[6]; // right_shoulder
+            hip = keypoints[12]; // right_hip
         }
 
         if (!shoulder || !hip || shoulder.score < minConfidence || hip.score < minConfidence) {
             return null;
         }
-        
+
         // Return the horizontal difference
         return shoulder.x - hip.x;
     }
 }
+
